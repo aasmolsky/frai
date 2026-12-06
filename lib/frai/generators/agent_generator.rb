@@ -12,6 +12,7 @@ module Frai
         @name       = name.delete_suffix("_agent")
         @class_name = @name.split("_").map(&:capitalize).join + "Agent"
         @target_dir = File.join(Dir.pwd, "agents")
+        @base       = ProjectNamespace.base_prefix(Dir.pwd, "agents/base_agent.rb")
       end
 
       def generate

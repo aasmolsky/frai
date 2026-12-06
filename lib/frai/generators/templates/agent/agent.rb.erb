@@ -9,7 +9,7 @@
 # To run this agent:
 #   frai exec <%= @class_name %>
 #   frai exec <%= @class_name %> "your input here"
-class <%= @class_name %> < BaseAgent
+class <%= @class_name %> < <%= @base %>BaseAgent
   # Declare inputs this agent accepts (available as methods inside `tools do`)
   # inputs :payload
 

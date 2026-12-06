@@ -34,7 +34,7 @@ module Frai
     def initialize
       @model           = nil
       @api_key         = nil
-      @env             = self.class.coerce_env!(ENV["FRAI_ENV"] || "production")
+      @env             = self.class.coerce_env!(ENV["FRAI_ENV"] || self.class.default_env)
       @project_root    = Dir.pwd
       @default_retries = 0
     end
@@ -42,6 +42,18 @@ module Frai
     # @param value [String, Symbol]
     def env=(value)
       @env = self.class.coerce_env!(value)
+    end
+
+    # Environment used when FRAI_ENV is not set.
+    # Inside a Rails app it follows Rails.env (development and test map 1:1,
+    # any other Rails env is treated as production). Outside Rails: production.
+    #
+    # @return [String]
+    def self.default_env
+      return "production" unless defined?(::Rails) && ::Rails.respond_to?(:env)
+
+      rails_env = ::Rails.env.to_s
+      %w[development test].include?(rails_env) ? rails_env : "production"
     end
 
     # @param value [String, Symbol]

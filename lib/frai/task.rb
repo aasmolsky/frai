@@ -676,7 +676,7 @@ module Frai
       result = input.dup
       all_types.each do |name, type|
         next unless result.key?(name) && result[name].is_a?(String)
-        next unless [Hash, Array].include?(type)
+        next unless [Hash, Array, Integer, Float, TrueClass, FalseClass].include?(type)
 
         result[name] = coerce_value(result[name], type)
       end
@@ -701,6 +701,3 @@ module Frai
     end
   end
 end
-
-# Project-generated task files use `BaseTask` as the conventional superclass.
-class BaseTask < Frai::Task; end unless defined?(::BaseTask)

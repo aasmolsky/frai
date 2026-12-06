@@ -8,6 +8,7 @@ module Frai
   # Tries JSON first, then YAML.safe_load with a strict class allowlist.
   module ParamCoercion
     PERMITTED_YAML_CLASSES = [Hash, Array, String, Integer, Float, TrueClass, FalseClass, NilClass].freeze
+    SCALAR_TYPES = [Integer, Float, TrueClass, FalseClass].freeze
 
     module_function
 
@@ -28,6 +29,7 @@ module Frai
     # @return [Hash, Array, String] coerced value or original string on failure
     def parse_as(str, type)
       stripped = str.to_s.strip
+      return scalar_as(stripped, type) if SCALAR_TYPES.include?(type)
       return stripped unless [Hash, Array].include?(type)
       return stripped unless structured?(stripped)
 
@@ -35,6 +37,22 @@ module Frai
       return parsed if parsed.is_a?(type)
 
       stripped
+    end
+
+    # Scalar types the CLI can express as text. Returns the original string
+    # when it does not match the type, so validation reports a clear error.
+    #
+    # @param str [String] stripped value
+    # @param type [Class] Integer, Float, TrueClass or FalseClass
+    # @return [Object] typed value or the original string
+    def scalar_as(str, type)
+      case type.name
+      when "Integer" then str.match?(/\A-?\d+\z/) ? Integer(str, 10) : str
+      when "Float"   then str.match?(/\A-?\d+(\.\d+)?\z/) ? Float(str) : str
+      when "TrueClass"  then str == "true"  ? true  : (str == "false" ? false : str)
+      when "FalseClass" then str == "false" ? false : (str == "true" ? true : str)
+      else str
+      end
     end
 
     # @param str [String]

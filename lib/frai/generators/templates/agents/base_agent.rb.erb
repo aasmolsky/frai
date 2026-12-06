@@ -23,5 +23,7 @@ require "frai"
 #   end
 #
 #   ReviewsAgent.call("Analyze the reviews.", payload: data)
-class BaseAgent < Frai::Agent
+module <%= @namespace %>
+  class BaseAgent < Frai::Agent
+  end
 end
