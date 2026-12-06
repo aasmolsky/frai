@@ -20,5 +20,7 @@ require "frai"
 #   end
 #
 #   CompareObjectsPipeline.call("some input")
-class BasePipeline < Frai::Pipeline
+module <%= @namespace %>
+  class BasePipeline < Frai::Pipeline
+  end
 end

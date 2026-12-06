@@ -31,7 +31,7 @@ RSpec.describe "Project conventions" do
         let(:klass) { Object.const_get(task_constant_name(file)) }
 
         it "inherits from BaseTask" do
-          expect(klass.ancestors).to include(BaseTask)
+          expect(klass.ancestors).to include(<%= @base %>BaseTask)
         end
 
         it "responds to .call" do
@@ -50,7 +50,7 @@ RSpec.describe "Project conventions" do
         let(:klass) { Object.const_get(simple_constant_name(file)) }
 
         it "inherits from BasePipeline" do
-          expect(klass.ancestors).to include(BasePipeline)
+          expect(klass.ancestors).to include(<%= @base %>BasePipeline)
         end
 
         it "responds to .call" do
@@ -69,7 +69,7 @@ RSpec.describe "Project conventions" do
         let(:klass) { Object.const_get(simple_constant_name(file)) }
 
         it "inherits from BaseAgent" do
-          expect(klass.ancestors).to include(BaseAgent)
+          expect(klass.ancestors).to include(<%= @base %>BaseAgent)
         end
 
         it "responds to .call" do

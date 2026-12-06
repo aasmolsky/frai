@@ -35,6 +35,25 @@ RSpec.describe Frai::Generators::NewGenerator do
     end
   end
 
+  it "pins the Ruby version that runs frai new" do
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        capture_stdout { described_class.new("ai").generate }
+        expect(File.read(File.join(dir, "ai", ".ruby-version")).strip).to eq(RUBY_VERSION)
+      end
+    end
+  end
+
+  it "defines base classes inside a project namespace, not at top level" do
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        capture_stdout { described_class.new("code_review").generate }
+        base = File.read(File.join(dir, "code_review", "tasks", "base_task.rb"))
+        expect(base).to match(/^module CodeReview\n  class BaseTask < Frai::Task/)
+      end
+    end
+  end
+
   it "uses a local path when FRAI_GEM_PATH is set" do
     ENV["FRAI_GEM_PATH"] = "/tmp/frai-local"
     generate_in_tmp("ai") do |gemfile|

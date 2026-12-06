@@ -12,6 +12,7 @@ module Frai
         @name                = name
         @module_name         = name.split("_").map(&:capitalize).join
         @qualified_class_name = "#{@module_name}::Task"
+        @base                = ProjectNamespace.base_prefix(Dir.pwd, "tasks/base_task.rb")
         @target_dir          = File.join(Dir.pwd, "tasks", name)
       end
 

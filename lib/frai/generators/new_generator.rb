@@ -11,6 +11,8 @@ module Frai
       def initialize(project_name)
         @project_name = project_name
         @target_dir   = File.join(Dir.pwd, project_name)
+        @namespace    = ProjectNamespace.for_dir(@target_dir)
+        @base         = "#{@namespace}::"
       end
 
       def generate
@@ -65,6 +67,11 @@ module Frai
           render_template(src, dest)
           say_create target
         end
+
+        # Pin the Ruby that runs `frai new`, so the project does not inherit
+        # the version of a parent app when it lives in a subfolder.
+        File.write(File.join(@target_dir, ".ruby-version"), "#{RUBY_VERSION}\n")
+        say_create ".ruby-version"
       end
 
       def render_template(src, dest)

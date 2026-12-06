@@ -105,11 +105,11 @@ LLM and MCP are skipped when:
   config/
     frai.rb                 # entry point: loads .env, configures model, autoloads classes
   tasks/
-    base_task.rb            # BaseTask < Frai::Task (do not edit)
+    base_task.rb            # <%= @namespace %>::BaseTask < Frai::Task (do not edit)
   pipelines/
-    base_pipeline.rb        # BasePipeline < Frai::Pipeline
+    base_pipeline.rb        # <%= @namespace %>::BasePipeline < Frai::Pipeline
   agents/
-    base_agent.rb           # BaseAgent < Frai::Agent
+    base_agent.rb           # <%= @namespace %>::BaseAgent < Frai::Agent
   applications/             # stable public entrypoints (create manually)
   mcp/                      # MCP server definitions
   directives/               # optional shared directives
@@ -197,7 +197,7 @@ frai gt analyze_item
 
 ```ruby
 module AnalyzeItem
-  class Task < BaseTask
+  class Task < <%= @base %>BaseTask
     schema do
       mcp :database                                 # MCP dependency
       const :max_items, 10                         # constant for templates
@@ -263,7 +263,8 @@ end
 |---|---|---|
 | String | `frai exec AnalyzeItem::Task "query(hello world)"` | Spaces inside `(...)` are fine |
 | String (several) | `frai exec AnalyzeItem::Task "query(test) lang(en)"` | Multiple `name(value)` pairs |
-| Integer | — | CLI passes `limit(10)` as the string `"10"` — use console or Ruby if the param is `Integer` |
+| Integer, Float | `frai exec MyTask::Task "limit(10)"` | Converted to the declared type. Values that do not match stay strings and fail validation |
+| Boolean | `frai exec MyTask::Task "enabled(true)"` | Accepts `true` and `false` |
 | Hash | `frai exec MyTask::Task 'data({"id":"abc"})'` | Prefer JSON; single-quote the shell arg |
 | Hash (YAML) | `frai exec MyTask::Task 'data({id: abc})'` | YAML flow style also works |
 | Array | `frai exec MyTask::Task 'tags(["urgent","review"])'` | JSON array |
@@ -303,7 +304,7 @@ MyTask::Task.call(
 )
 ```
 
-Use the console when params include `Integer`, `Boolean`, or nested structures that are awkward to quote in the shell.
+Use the console when nested structures are awkward to quote in the shell.
 
 #### Ruby code (scripts, Rails, tests)
 
@@ -311,7 +312,7 @@ Same as the console — pass a Hash with real types:
 
 ```ruby
 AnalyzeItem::Task.call(query: "hello world")
-Application.call(items: data, language: "en")
+<%= @namespace %>::Application.call(items: data, language: "en")
 ```
 
 ### Output
@@ -528,7 +529,7 @@ frai gp process
 ```
 
 ```ruby
-class ProcessPipeline < BasePipeline
+class ProcessPipeline < <%= @base %>BasePipeline
   def call(input)
     context = FetchContext::Task.call(input)
     AnalyzeItem::Task.call(context)
@@ -544,10 +545,12 @@ Stable public entrypoint — external callers (Rails, scripts, other apps) call 
 
 ```ruby
 # applications/application.rb
-class Application < Frai::Application
-  def call(items:, language: "english")
-    # Agent with returns :report on final ScriptTool → Hash
-    ReportAgent.call("Analyze the input.", payload: { items: items, language: language })
+module <%= @namespace %>
+  class Application < Frai::Application
+    def call(items:, language: "english")
+      # Agent with returns :report on final ScriptTool → Hash
+      ReportAgent.call("Analyze the input.", payload: { items: items, language: language })
+    end
   end
 end
 ```
@@ -575,7 +578,7 @@ frai ga data_analysis
 ### Minimal agent
 
 ```ruby
-class DataAnalysisAgent < BaseAgent
+class DataAnalysisAgent < <%= @base %>BaseAgent
   inputs :payload
 
   instructions                    # agents/<name>/directives/instructions.md.erb
@@ -592,7 +595,7 @@ DataAnalysisAgent.call("Analyze the input.", payload: data)
 **Inline prompt** — no directive files on disk:
 
 ```ruby
-class QuickAgent < BaseAgent
+class QuickAgent < <%= @base %>BaseAgent
   instructions "You are a data analyst. Use tools to complete the task."
 
   tools { [Frai::PromptTool.for(FetchItems::Task)] }
@@ -602,7 +605,7 @@ end
 **Composite prompt** — multiple directive files composed via `use` (same DSL as tasks):
 
 ```ruby
-class ReportAgent < BaseAgent
+class ReportAgent < <%= @base %>BaseAgent
   instructions do
     use :instructions do
       use :guidelines
@@ -650,7 +653,7 @@ out.message  # LLM final message always
 
 ### `returns` on ScriptTool
 
-For agents that must return structured data to Ruby (`Application.call`, Rails):
+For agents that must return structured data to Ruby (`<%= @namespace %>::Application.call`, Rails):
 
 ```ruby
 class BuildReportTool < Frai::ScriptTool
@@ -1056,18 +1059,20 @@ Input formats: see [Calling a task](#calling-a-task). Short form: `name(value)` 
 
 ## Calling from Rails
 
-If this project lives inside a Rails app, load it from an initializer:
+If this project lives in a subfolder of a Rails app, add `gem "frai"` to the Rails Gemfile (same bundle, Ruby 3.3 or newer) and load the project from an initializer:
 
 ```ruby
 # config/initializers/frai.rb
-require_relative Rails.root.join("lib/<%= @project_name %>/config/frai")
+require_relative Rails.root.join("<%= @project_name %>/config/frai").to_s
 ```
 
 Then call from anywhere:
 
 ```ruby
-result = Application.call(reviews: data, language: "en")
+result = <%= @namespace %>::Application.call(items: data, language: "en")
 ```
+
+Generated base classes live in the `<%= @namespace %>` namespace, so they do not clash with Rails' constants.
 
 ---
 

@@ -162,7 +162,7 @@ my_project/
   config/
     frai.rb                 # entry point: loads .env, configures model, autoloads classes
   tasks/
-    base_task.rb            # BaseTask < Frai::Task (do not edit)
+    base_task.rb            # MyProject::BaseTask < Frai::Task (do not edit)
     analyze_item/
       task.rb               # schema: params, directives, scripts, output
       directives/
@@ -259,7 +259,7 @@ frai gt analyze_item
 
 ```ruby
 module AnalyzeItem
-  class Task < BaseTask
+  class Task < MyProject::BaseTask
     schema do
       mcp :database                                 # MCP dependency
       const :max_items, 10                         # constant for templates
@@ -325,7 +325,8 @@ end
 |---|---|---|
 | String | `frai exec AnalyzeItem::Task "query(hello world)"` | Spaces inside `(...)` are fine |
 | String (several) | `frai exec AnalyzeItem::Task "query(test) lang(en)"` | Multiple `name(value)` pairs |
-| Integer | — | CLI passes `limit(10)` as the string `"10"` — use console or Ruby if the param is `Integer` |
+| Integer, Float | `frai exec MyTask::Task "limit(10)"` | Converted to the declared type. Values that do not match stay strings and fail validation |
+| Boolean | `frai exec MyTask::Task "enabled(true)"` | Accepts `true` and `false` |
 | Hash | `frai exec MyTask::Task 'data({"id":"abc"})'` | Prefer JSON; single-quote the shell arg |
 | Hash (YAML) | `frai exec MyTask::Task 'data({id: abc})'` | YAML flow style also works |
 | Array | `frai exec MyTask::Task 'tags(["urgent","review"])'` | JSON array |
@@ -365,7 +366,7 @@ MyTask::Task.call(
 )
 ```
 
-Use the console when params include `Integer`, `Boolean`, or nested structures that are awkward to quote in the shell.
+Use the console when nested structures are awkward to quote in the shell.
 
 #### Ruby code (scripts, Rails, tests)
 
@@ -373,7 +374,7 @@ Same as the console — pass a Hash with real types:
 
 ```ruby
 AnalyzeItem::Task.call(query: "hello world")
-Application.call(items: data, language: "en")
+MyProject::Application.call(items: data, language: "en")
 ```
 
 ### Output
@@ -590,7 +591,7 @@ frai gp process
 ```
 
 ```ruby
-class ProcessPipeline < BasePipeline
+class ProcessPipeline < MyProject::BasePipeline
   def call(input)
     context = FetchContext::Task.call(input)
     AnalyzeItem::Task.call(context)
@@ -602,14 +603,16 @@ end
 
 ## Applications
 
-Stable public entrypoint — external callers (Rails, scripts, other apps) call `Application.call(...)`, not raw tasks or agents.
+Stable public entrypoint — external callers (Rails, scripts, other apps) call `MyProject::Application.call(...)`, not raw tasks or agents. The class lives in the project namespace, like the base classes.
 
 ```ruby
 # applications/application.rb
-class Application < Frai::Application
-  def call(items:, language: "english")
-    # Agent with returns :report on final ScriptTool → Hash
-    ReportAgent.call("Analyze the input.", payload: { items: items, language: language })
+module MyProject
+  class Application < Frai::Application
+    def call(items:, language: "english")
+      # Agent with returns :report on final ScriptTool → Hash
+      ReportAgent.call("Analyze the input.", payload: { items: items, language: language })
+    end
   end
 end
 ```
@@ -637,7 +640,7 @@ frai ga data_analysis
 ### Minimal agent
 
 ```ruby
-class DataAnalysisAgent < BaseAgent
+class DataAnalysisAgent < MyProject::BaseAgent
   inputs :payload
 
   instructions                    # agents/<name>/directives/instructions.md.erb
@@ -654,7 +657,7 @@ DataAnalysisAgent.call("Analyze the input.", payload: data)
 **Inline prompt** — no directive files on disk:
 
 ```ruby
-class QuickAgent < BaseAgent
+class QuickAgent < MyProject::BaseAgent
   instructions "You are a data analyst. Use tools to complete the task."
 
   tools { [Frai::PromptTool.for(FetchItems::Task)] }
@@ -664,7 +667,7 @@ end
 **Composite prompt** — multiple directive files composed via `use` (same DSL as tasks):
 
 ```ruby
-class ReportAgent < BaseAgent
+class ReportAgent < MyProject::BaseAgent
   instructions do
     use :instructions do
       use :guidelines
@@ -712,7 +715,7 @@ out.message  # LLM final message always
 
 ### `returns` on ScriptTool
 
-For agents that must return structured data to Ruby (`Application.call`, Rails):
+For agents that must return structured data to Ruby (`MyProject::Application.call`, Rails):
 
 ```ruby
 class BuildReportTool < Frai::ScriptTool
@@ -1126,46 +1129,80 @@ Input formats: see [Calling a task](#calling-a-task). Short form: `name(value)` 
 
 ## Using frai inside Rails
 
-frai runs in its own folder with its own Gemfile and Ruby version. Rails never loads frai code, so the two never share gems or a Ruby version.
+frai can run in the Rails process itself. It loads from an initializer, and its classes live in a project namespace (for example `Ai::BaseTask` for a project folder `ai`), so they do not clash with Rails' constants.
+
+### Layout
 
 ```
 my_rails_app/
-  Gemfile                            # Rails only
-  .ruby-version                      # any version
-  .claude/skills/ai-tasks/SKILL.md   # generated by frai
+  Gemfile                            # gem "frai" (same bundle as Rails)
+  config/initializers/frai.rb        # loads the frai project
+  .claude/skills/ai-tasks/SKILL.md   # optional, generated by frai
   ai/                                # frai project
-    .ruby-version                    # 4.0.1 (or any >= 3.3)
-    Gemfile                          # gem "frai"
-    bin/frai                         # wrapper, created by frai setup --skill
-    tasks/, config/, mcp/, .env
+    .ruby-version
+    Gemfile                          # used by bin/frai only; keep the frai version equal to the Rails Gemfile
+    config/frai.rb
+    tasks/, agents/, pipelines/, applications/
+    bin/frai                         # created by frai setup --skill
 ```
 
 ### Setup
 
 ```bash
 cd my_rails_app
-frai new ai                     # creates ai/ with its own Gemfile
+bundle add frai                        # or: gem "frai", path: "..." for a local checkout
+frai new ai                            # run from the Rails root; creates ai/
 cd ai
-echo 4.0.1 > .ruby-version      # frai new does not create this yet
-bundle install
-frai gt analyze_item            # add tasks as usual
-frai setup --skill ../.claude/skills/ai-tasks
+frai gt analyze_item                   # run from inside ai/: generators use the current folder
+cd ..
 ```
 
-`frai setup --skill DIR` writes `DIR/SKILL.md` with every task, its parameters and the command to run it. It also creates `bin/frai` in the project if it is missing. Run it again after adding or changing tasks.
+Then load the project from an initializer:
 
-### Running tasks
+```ruby
+# config/initializers/frai.rb
+require_relative Rails.root.join("ai/config/frai").to_s
+```
 
-From the Rails root:
+### Calling from Rails
+
+Put an application class in `ai/applications/` and call it from anywhere in Rails:
+
+```ruby
+# ai/applications/application.rb
+module Ai
+  class Application < Frai::Application
+    def call(item_id:)
+      Ping::Task.call(item_id: item_id)
+    end
+  end
+end
+```
+
+```ruby
+Ai::Application.call(item_id: 42)
+```
+
+`frai new` pins the Ruby version that ran it in `ai/.ruby-version`. The Rails app and frai share one bundle, so the Ruby version must be at least 3.3 for both.
+
+`FRAI_ENV` defaults to the Rails environment: `development` and `test` map directly, any other environment is `production`. Set `FRAI_ENV` explicitly to override.
+
+### Running frai outside Rails
+
+Agents and scripts run from the Rails root use the wrapper, which clears `BUNDLE_GEMFILE`, `RUBYOPT` and `RBENV_VERSION` and runs frai inside `ai/`:
 
 ```bash
 ai/bin/frai check
 ai/bin/frai exec AnalyzeItem::Task "item_id(42)"
 ```
 
-`bin/frai` clears `BUNDLE_GEMFILE`, `RUBYOPT` and `RBENV_VERSION`, then runs `bundle exec frai` inside `ai/`. Rails' Bundler and Ruby do not leak into frai.
+Generate a Claude Code skill that lists all tasks with their parameters and the command to run each one:
 
-Start Claude Code in the Rails root. The `ai-tasks` skill lists the tasks and the commands to run them.
+```bash
+cd ai && frai setup --skill ../.claude/skills/ai-tasks
+```
+
+Run it again after adding or changing tasks.
 
 ---
 
@@ -1204,8 +1241,7 @@ rm -rf my_project
 | `rspec` not found | Run `gem install frai` — rspec is bundled |
 | `No MCP servers defined` | Normal if `mcp/` is empty — `frai setup --claude` still syncs slash commands; `--codex` / `--cursor` skip MCP registration |
 | Slash commands / MCPs missing after `git clone` | Run `frai setup --claude` / `--codex` / `--cursor` — client config is not in the repo |
-| `ruby` or `bundle` picks the wrong version inside a subfolder | Add `.ruby-version` to the frai project folder. Without it, rbenv uses the version of the parent app |
-| `expected Integer, got String` from `frai exec` | `frai exec` passes every value as a string, so typed params such as `Integer` are rejected. Known limitation |
+| `ruby` or `bundle` picks the wrong version inside a subfolder | `frai new` writes `.ruby-version`. For projects created earlier, add it by hand |
 
 ---
 

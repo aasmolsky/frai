@@ -11,6 +11,7 @@ module Frai
       def initialize(name)
         @name       = name.delete_suffix("_pipeline")
         @class_name = @name.split("_").map(&:capitalize).join + "Pipeline"
+        @base      = ProjectNamespace.base_prefix(Dir.pwd, "pipelines/base_pipeline.rb")
         @target_dir = File.join(Dir.pwd, "pipelines")
       end
 
